@@ -14,43 +14,53 @@ public class Reminder extends BroadcastReceiver {
     }
 
     static void save(Context c, Entry e) {
-        String data = e.date + ":" + e.start + ":" + e.end + ":" + e.rule + ":" + e.text;
-        store(c).edit().putString(e.id, data).apply();
+        String old = store(c).getString(e.id, null);
+        if (old != null) schedule(c, Records.read(e.id, old), true);
+        store(c).edit().putString(e.id, Records.encode(e)).apply();
         schedule(c, e, false);
     }
 
     static List<Entry> entries(Context c) {
         List<Entry> list = new ArrayList<>();
         for (Map.Entry<String, ?> row : store(c).getAll().entrySet()) {
-            String[] p = row.getValue().toString().split(":", 5);
-            list.add(new Entry(row.getKey(), p[4], Integer.parseInt(p[0]), Integer.parseInt(p[1]),
-                    Integer.parseInt(p[2]), Integer.parseInt(p[3])));
+            list.add(Records.read(row.getKey(), row.getValue().toString()));
         }
         Collections.sort(list, (a,b) -> Integer.compare(a.start, b.start));
         return list;
     }
 
     static void schedule(Context c, Entry e, boolean remove) {
-        if (e.diary()) return;
+        if (!e.timed()) return;
         AlarmManager manager = c.getSystemService(AlarmManager.class);
-        Intent intent = new Intent(c, Reminder.class).setAction(e.id);
-        PendingIntent pending = PendingIntent.getBroadcast(c, 0, intent, PendingIntent.FLAG_IMMUTABLE);
-        long next = remove ? -1 : e.next(System.currentTimeMillis());
-        if (next < 0) manager.cancel(pending);
-        else manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pending);
+        for (int minutes : e.alerts) {
+            long next = remove ? -1 : e.next(System.currentTimeMillis(), minutes);
+            Intent intent = new Intent(c, Reminder.class).setAction(e.id)
+                    .putExtra("minutes", minutes).putExtra("when", next + minutes * 60000L);
+            PendingIntent pending = PendingIntent.getBroadcast(c, minutes, intent,
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            if (next < 0) manager.cancel(pending);
+            else manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pending);
+        }
     }
 
     @Override public void onReceive(Context c, Intent intent) {
         String action = intent.getAction();
         for (Entry e : entries(c)) {
-            if (e.diary()) continue;
-            if (e.id.equals(action)) notifyUser(c, e);
-            else if (action == null || !action.startsWith("android.intent.action.")) continue;
+            if (!e.timed()) continue;
+            if (e.id.equals(action)) {
+                Calendar when = new GregorianCalendar();
+                when.setTimeInMillis(intent.getLongExtra("when", System.currentTimeMillis()));
+                if (!e.done && e.occurs(when) && e.alerts.contains(intent.getIntExtra("minutes", 0)))
+                    notifyUser(c, e, when);
+                // Other alarms for this entry may still be waiting for delivery.
+                e.alerts.retainAll(Collections.singleton(intent.getIntExtra("minutes", 0)));
+            } else if (action == null || !action.startsWith("android.intent.action.")) continue;
             schedule(c, e, false);
         }
+        TodayWidget.refresh(c);
     }
 
-    private void notifyUser(Context c, Entry e) {
+    private void notifyUser(Context c, Entry e, Calendar when) {
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) return;
         NotificationManager manager = c.getSystemService(NotificationManager.class);
@@ -61,8 +71,8 @@ public class Reminder extends BroadcastReceiver {
         } else {
             b = new Notification.Builder(c).setDefaults(Notification.DEFAULT_ALL);
         }
-        PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        manager.notify(e.id, 0, b.setSmallIcon(R.drawable.calendar_icon).setContentTitle(e.text)
-                .setContentText(e.range()).setContentIntent(open).setAutoCancel(true).build());
+        PendingIntent open = PendingIntent.getActivity(c, Entry.key(when), new Intent(c, MainActivity.class).putExtra("day", when.getTimeInMillis()), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        manager.notify(e.id, 0, b.setSmallIcon(R.drawable.calendar_icon).setContentTitle(e.title(when.get(Calendar.YEAR)))
+                .setContentText(android.text.format.DateFormat.format("dd.MM. ", when) + e.range()).setContentIntent(open).setAutoCancel(true).build());
     }
 }
