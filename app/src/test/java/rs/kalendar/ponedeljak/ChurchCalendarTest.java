@@ -7,6 +7,14 @@ import static org.junit.Assert.*;
 public class ChurchCalendarTest {
     @Test public void dates() {
         Map<Integer,String> days = ChurchCalendar.year(2027);
+        Map<Integer,String> selected = ChurchCalendar.year(2027,true);
+        assertEquals("Božić", selected.get(20270107));
+        assertFalse(selected.containsKey(20270101));
+        assertTrue(selected.get(20270502).contains("Vaskrs"));
+        assertFalse(selected.get(20270502).contains("Matrona"));
+        assertTrue(selected.get(20270619).contains("zadušnice"));
+        assertTrue(ChurchCalendar.year(2024,true).get(20240506).contains("Đurđevdan"));
+        assertTrue(ChurchCalendar.year(2024,true).get(20240506).contains("ponedeljak"));
         assertEquals(365, days.size());
         for (int date : new int[]{306,619,1009,1106})
             assertTrue(days.get(20270000+date).contains("zadušnice"));

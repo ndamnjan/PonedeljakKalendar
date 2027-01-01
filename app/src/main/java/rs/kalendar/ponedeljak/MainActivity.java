@@ -816,6 +816,7 @@ public class MainActivity extends Activity {
         Calendar now = new GregorianCalendar();
         int year = now.get(Calendar.YEAR);
         Map<Integer,String> days = ChurchCalendar.year(year);
+        Map<Integer,String> major = ChurchCalendar.year(year, true);
         List<Integer> visible = new ArrayList<>(days.keySet());
         String[] months = {"januar","februar","mart","april","maj","jun","jul","avgust",
                 "septembar","oktobar","novembar","decembar"};
@@ -835,6 +836,11 @@ public class MainActivity extends Activity {
         query.setTextSize(15);
         query.setTextColor(NAVY);
         query.setHintTextColor(dark ? 0xffbdc9da : 0xff536780);
+        CheckBox important = new CheckBox(this);
+        important.setText("Samo važni praznici i slave");
+        important.setTextColor(NAVY);
+        important.setChecked(true);
+        body.addView(important);
         body.addView(query);
         ListView list = new ListView(this);
         BaseAdapter adapter = new BaseAdapter() {
@@ -853,8 +859,10 @@ public class MainActivity extends Activity {
                 TextView date = (TextView) row.getChildAt(0);
                 date.setText(titles.get(key));
                 date.setTypeface(null, Typeface.BOLD);
-                date.setTextColor(dark ? 0xffffb3a5 : 0xff973522);
-                ((TextView) row.getChildAt(1)).setText(days.get(key));
+                date.setTextColor(major.containsKey(key) ? (dark ? 0xffffb3a5 : 0xff973522) : NAVY);
+                TextView name = (TextView) row.getChildAt(1);
+                name.setTypeface(null, major.containsKey(key) ? Typeface.BOLD : Typeface.NORMAL);
+                name.setText(important.isChecked() ? major.get(key) : days.get(key));
                 return row;
             }
         };
@@ -862,31 +870,36 @@ public class MainActivity extends Activity {
         TextView empty = label("Nema rezultata za ovu pretragu.",16);
         body.addView(empty);
         list.setEmptyView(empty);
-        body.addView(list, -1, (int)(getResources().getDisplayMetrics().heightPixels * 0.55f));
+        body.addView(list, -1, (int)(getResources().getDisplayMetrics().heightPixels * 0.47f));
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Crkveni kalendar · " + year)
                 .setView(body).setNegativeButton("Zatvori",null).create();
         list.setOnItemClickListener((parent,view,index,id) -> {
             dialog.dismiss();
             select(Entry.calendar((int)id));
         });
-        int today = visible.indexOf(Entry.key(now));
+        Runnable filter = () -> {
+            String term = churchQuery(query.getText().toString());
+            visible.clear();
+            Map<Integer,String> source = important.isChecked() ? major : days;
+            int start = 0;
+            for (int key : source.keySet()) {
+                if (!churchQuery(titles.get(key) + " " + source.get(key)).contains(term)) continue;
+                if (term.isEmpty() && key < Entry.key(now)) start++;
+                visible.add(key);
+            }
+            adapter.notifyDataSetChanged();
+            if (!visible.isEmpty()) list.setSelection(Math.min(start, visible.size()-1));
+        };
+        important.setOnCheckedChangeListener((button,checked) -> filter.run());
         query.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s,int a,int b,int c) {}
             public void afterTextChanged(android.text.Editable s) {}
-            public void onTextChanged(CharSequence s,int a,int b,int c) {
-                String term = churchQuery(s.toString());
-                visible.clear();
-                for (int key : days.keySet()) {
-                    if (churchQuery(titles.get(key) + " " + days.get(key)).contains(term)) visible.add(key);
-                }
-                adapter.notifyDataSetChanged();
-                list.setSelection(term.isEmpty() ? today : 0);
-            }
+            public void onTextChanged(CharSequence s,int a,int b,int c) { filter.run(); }
         });
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         dialog.show();
-        list.setSelection(today);
+        filter.run();
     }
 
     private void week() {
@@ -968,3 +981,4 @@ public class MainActivity extends Activity {
         draw.run();
     }
 }
+

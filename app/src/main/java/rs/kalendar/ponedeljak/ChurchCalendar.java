@@ -401,7 +401,7 @@ final class ChurchCalendar {
         Calendar date = (Calendar) base.clone();
         date.add(Calendar.DATE, offset);
         int key = Entry.key(date);
-        if (days.containsKey(key)) days.put(key, name + " · " + days.get(key));
+        if (days.containsKey(key)) days.put(key, days.get(key).isEmpty() ? name : name + " · " + days.get(key));
     }
 
     private static Calendar before(int year, int month, int day, int weekday) {
@@ -410,60 +410,122 @@ final class ChurchCalendar {
         return c;
     }
 
+    // Curated feast and slava labels, keyed by Julian month and day.
+    private static String highlight(int julianDate) {
+        switch (julianDate) {
+            case 1224: return "Badnji dan";
+            case 1225: return "Božić";
+            case 1226: return "Sabor Presvete Bogorodice";
+            case 1227: return "Stevanjdan";
+            case 101: return "Mali Božić · Sveti Vasilije Veliki";
+            case 105: return "Zimski Krstovdan";
+            case 106: return "Bogojavljenje";
+            case 107: return "Jovanjdan";
+            case 114: return "Sveti Sava · Savindan";
+            case 130: return "Sveta tri jerarha";
+            case 201: return "Sveti Trifun";
+            case 202: return "Sretenje Gospodnje";
+            case 213: return "Sveti Simeon Mirotočivi";
+            case 309: return "Mladenci";
+            case 325: return "Blagovesti";
+            case 423: return "Đurđevdan";
+            case 425: return "Markovdan";
+            case 429: return "Sveti Vasilije Ostroški";
+            case 509: return "Letnji Sveti Nikola";
+            case 511: return "Sveti Ćirilo i Metodije";
+            case 521: return "Sveti Konstantin i Jelena";
+            case 615: return "Vidovdan";
+            case 624: return "Ivanjdan";
+            case 629: return "Petrovdan";
+            case 630: return "Pavlovdan";
+            case 701: return "Letnji Vrači";
+            case 708: return "Sveti Prokopije";
+            case 717: return "Ognjena Marija";
+            case 720: return "Ilindan";
+            case 722: return "Blaga Marija";
+            case 726: return "Trnova Petka";
+            case 727: return "Sveti Pantelejmon";
+            case 806: return "Preobraženje Gospodnje";
+            case 815: return "Velika Gospojina";
+            case 829: return "Usekovanje glave Svetog Jovana Krstitelja";
+            case 908: return "Mala Gospojina";
+            case 914: return "Krstovdan";
+            case 929: return "Miholjdan";
+            case 1001: return "Pokrov Presvete Bogorodice";
+            case 1006: return "Tomindan";
+            case 1007: return "Srđevdan";
+            case 1014: return "Sveta Petka";
+            case 1018: return "Lučindan · Sveti Luka";
+            case 1026: return "Mitrovdan";
+            case 1101: return "Sveti Vrači";
+            case 1103: return "Đurđic";
+            case 1108: return "Aranđelovdan";
+            case 1111: return "Mratindan · Sveti Stefan Dečanski";
+            case 1121: return "Vavedenje Presvete Bogorodice";
+            case 1206: return "Nikoljdan · Sveti Nikola";
+            default: return "";
+        }
+    }
+
     static Map<Integer,String> year(int year) {
+        return year(year, false);
+    }
+
+    static Map<Integer,String> year(int year, boolean highlights) {
         Map<Integer,String> days = new LinkedHashMap<>();
         Calendar civil = new GregorianCalendar(year, 0, 1, 12, 0);
         GregorianCalendar julian = new GregorianCalendar(civil.getTimeZone());
         julian.setGregorianChange(new Date(Long.MAX_VALUE));
         while (civil.get(Calendar.YEAR) == year) {
             julian.setTimeInMillis(civil.getTimeInMillis());
-            days.put(Entry.key(civil), FIXED[julian.get(Calendar.MONTH)][julian.get(Calendar.DATE)-1]);
+            int month = julian.get(Calendar.MONTH), day = julian.get(Calendar.DATE);
+            days.put(Entry.key(civil), highlights ? highlight((month+1)*100+day) : FIXED[month][day-1]);
             civil.add(Calendar.DATE, 1);
         }
         Calendar e = Holidays.easter(year);
-        add(days, e, -70, "Nedelja mitara i fariseja");
-        add(days, e, -63, "Nedelja bludnog sina");
+        if (!highlights) add(days, e, -70, "Nedelja mitara i fariseja");
+        if (!highlights) add(days, e, -63, "Nedelja bludnog sina");
         add(days, e, -57, "Zimske zadušnice");
-        add(days, e, -56, "Mesne poklade");
-        add(days, e, -49, "Bele poklade · Nedelja praštanja");
-        add(days, e, -48, "Čisti ponedeljak · Početak Velikog posta");
+        if (!highlights) add(days, e, -56, "Mesne poklade");
+        if (!highlights) add(days, e, -49, "Bele poklade · Nedelja praštanja");
+        if (!highlights) add(days, e, -48, "Čisti ponedeljak · Početak Velikog posta");
         add(days, e, -43, "Todorova subota · Todorica");
-        add(days, e, -42, "Nedelja pravoslavlja");
-        add(days, e, -35, "Nedelja Grigorija Palame");
-        add(days, e, -28, "Krstopoklona nedelja");
-        add(days, e, -21, "Sredoposna nedelja · Jovan Lestvičnik");
-        add(days, e, -18, "Prvo bdenije");
-        add(days, e, -16, "Drugo bdenije");
-        add(days, e, -15, "Akatistna subota");
-        add(days, e, -14, "Gluva nedelja · Marija Egipćanka");
+        if (!highlights) add(days, e, -42, "Nedelja pravoslavlja");
+        if (!highlights) add(days, e, -35, "Nedelja Grigorija Palame");
+        if (!highlights) add(days, e, -28, "Krstopoklona nedelja");
+        if (!highlights) add(days, e, -21, "Sredoposna nedelja · Jovan Lestvičnik");
+        if (!highlights) add(days, e, -18, "Prvo bdenije");
+        if (!highlights) add(days, e, -16, "Drugo bdenije");
+        if (!highlights) add(days, e, -15, "Akatistna subota");
+        if (!highlights) add(days, e, -14, "Gluva nedelja · Marija Egipćanka");
         add(days, e, -8, "Lazareva subota · Vrbica");
         add(days, e, -7, "Cveti · Ulazak Hristov u Jerusalim");
-        add(days, e, -6, "Veliki ponedeljak");
-        add(days, e, -5, "Veliki utorak");
-        add(days, e, -4, "Velika sreda");
+        if (!highlights) add(days, e, -6, "Veliki ponedeljak");
+        if (!highlights) add(days, e, -5, "Veliki utorak");
+        if (!highlights) add(days, e, -4, "Velika sreda");
         add(days, e, -3, "Veliki četvrtak");
         add(days, e, -2, "Veliki petak");
         add(days, e, -1, "Velika subota");
         add(days, e, 0, "Vaskrs · Uskrs · Vaskrsenje Hristovo");
         add(days, e, 1, "Vaskršnji ponedeljak");
         add(days, e, 2, "Vaskršnji utorak");
-        add(days, e, 5, "Istočni petak");
+        if (!highlights) add(days, e, 5, "Istočni petak");
         add(days, e, 7, "Tomina nedelja");
         add(days, e, 8, "Pobusani ponedeljak");
-        add(days, e, 14, "Nedelja mironosica");
-        add(days, e, 21, "Nedelja raslabljenog");
-        add(days, e, 24, "Prepolovljenje");
-        add(days, e, 28, "Nedelja Samarjanke");
-        add(days, e, 35, "Nedelja slepog");
-        add(days, e, 38, "Odanije Vaskrsa");
+        if (!highlights) add(days, e, 14, "Nedelja mironosica");
+        if (!highlights) add(days, e, 21, "Nedelja raslabljenog");
+        if (!highlights) add(days, e, 24, "Prepolovljenje");
+        if (!highlights) add(days, e, 28, "Nedelja Samarjanke");
+        if (!highlights) add(days, e, 35, "Nedelja slepog");
+        if (!highlights) add(days, e, 38, "Odanije Vaskrsa");
         add(days, e, 39, "Spasovdan · Vaznesenje Gospodnje");
-        add(days, e, 42, "Nedelja otaca Prvog vaseljenskog sabora");
+        if (!highlights) add(days, e, 42, "Nedelja otaca Prvog vaseljenskog sabora");
         add(days, e, 48, "Duhovske zadušnice · Letnje zadušnice");
         add(days, e, 49, "Duhovi · Trojice · Pedesetnica");
         add(days, e, 50, "Duhovski ponedeljak");
         add(days, e, 51, "Duhovski utorak");
-        add(days, e, 56, "Nedelja svih svetih · Petrovske poklade");
-        add(days, e, 57, "Početak Petrovskog posta");
+        if (!highlights) add(days, e, 56, "Nedelja svih svetih · Petrovske poklade");
+        if (!highlights) add(days, e, 57, "Početak Petrovskog posta");
         add(days, before(year,10,12,Calendar.SATURDAY), 0, "Miholjske zadušnice");
         add(days, before(year,11,8,Calendar.SATURDAY), 0, "Mitrovske zadušnice");
         add(days, before(year,9,14,Calendar.SUNDAY), 0, "Sabor srpskih svetitelja");
@@ -473,6 +535,7 @@ final class ChurchCalendar {
             add(days, fathers,-7,"Materice");
             add(days, fathers,0,"Oci");
         }
+        if (highlights) days.values().removeAll(Collections.singleton(""));
         return days;
     }
 }
