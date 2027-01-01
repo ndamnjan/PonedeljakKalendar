@@ -76,6 +76,7 @@ public class MainActivity extends Activity {
         tools.addView(button("Nedelja", v -> week()), weight());
         tools.addView(button("Meni", v -> menu()), weight());
         root.addView(tools);
+        root.addView(button("Crkveni kalendar", v -> churchCalendar()));
         month.setTimeInMillis(day.getTimeInMillis());
         month.set(Calendar.DAY_OF_MONTH, 1);
         LinearLayout navigation = new LinearLayout(this);
@@ -804,6 +805,88 @@ public class MainActivity extends Activity {
             chart.addView(bar);
         }
         new AlertDialog.Builder(this).setTitle("Zauzetost").setView(chart).show();
+    }
+
+    private static String churchQuery(String s) {
+        return s.toLowerCase(Locale.ROOT).replace('č','c').replace('ć','c')
+                .replace('š','s').replace('ž','z').replace("đ","dj").trim();
+    }
+
+    private void churchCalendar() {
+        Calendar now = new GregorianCalendar();
+        int year = now.get(Calendar.YEAR);
+        Map<Integer,String> days = ChurchCalendar.year(year);
+        List<Integer> visible = new ArrayList<>(days.keySet());
+        String[] months = {"januar","februar","mart","april","maj","jun","jul","avgust",
+                "septembar","oktobar","novembar","decembar"};
+        String[] weekdays = {"Nedelja","Ponedeljak","Utorak","Sreda","Četvrtak","Petak","Subota"};
+        Map<Integer,String> titles = new HashMap<>();
+        for (int key : visible) {
+            Calendar c = Entry.calendar(key);
+            titles.put(key, (key == Entry.key(now) ? "Danas · " : "")
+                    + weekdays[c.get(Calendar.DAY_OF_WEEK)-1] + ", " + key%100 + ". " + months[key/100%100-1]);
+        }
+        LinearLayout body = column();
+        body.setPadding(dp(12),0,dp(12),0);
+        body.setBackgroundColor(surface);
+        EditText query = new EditText(this);
+        query.setSingleLine();
+        query.setHint("Pretraži praznike, svetitelje ili mesec");
+        query.setTextSize(15);
+        query.setTextColor(NAVY);
+        query.setHintTextColor(dark ? 0xffbdc9da : 0xff536780);
+        body.addView(query);
+        ListView list = new ListView(this);
+        BaseAdapter adapter = new BaseAdapter() {
+            public int getCount() { return visible.size(); }
+            public Integer getItem(int i) { return visible.get(i); }
+            public long getItemId(int i) { return getItem(i); }
+            public View getView(int i, View recycled, ViewGroup parent) {
+                LinearLayout row = (LinearLayout) recycled;
+                if (row == null) {
+                    row = column();
+                    row.addView(label("",13));
+                    row.addView(label("",16));
+                    row.getChildAt(1).setPadding(dp(8),0,dp(8),dp(12));
+                }
+                int key = getItem(i);
+                TextView date = (TextView) row.getChildAt(0);
+                date.setText(titles.get(key));
+                date.setTypeface(null, Typeface.BOLD);
+                date.setTextColor(dark ? 0xffffb3a5 : 0xff973522);
+                ((TextView) row.getChildAt(1)).setText(days.get(key));
+                return row;
+            }
+        };
+        list.setAdapter(adapter);
+        TextView empty = label("Nema rezultata za ovu pretragu.",16);
+        body.addView(empty);
+        list.setEmptyView(empty);
+        body.addView(list, -1, (int)(getResources().getDisplayMetrics().heightPixels * 0.55f));
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Crkveni kalendar · " + year)
+                .setView(body).setNegativeButton("Zatvori",null).create();
+        list.setOnItemClickListener((parent,view,index,id) -> {
+            dialog.dismiss();
+            select(Entry.calendar((int)id));
+        });
+        int today = visible.indexOf(Entry.key(now));
+        query.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s,int a,int b,int c) {}
+            public void afterTextChanged(android.text.Editable s) {}
+            public void onTextChanged(CharSequence s,int a,int b,int c) {
+                String term = churchQuery(s.toString());
+                visible.clear();
+                for (int key : days.keySet()) {
+                    if (churchQuery(titles.get(key) + " " + days.get(key)).contains(term)) visible.add(key);
+                }
+                adapter.notifyDataSetChanged();
+                list.setSelection(term.isEmpty() ? today : 0);
+            }
+        });
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        dialog.show();
+        list.setSelection(today);
     }
 
     private void week() {
